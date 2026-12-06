@@ -4,6 +4,8 @@ Run from the repository root with: streamlit run app.py
 """
 from pathlib import Path
 import sqlite3
+import subprocess
+import sys
 
 import pandas as pd
 import streamlit as st
@@ -14,6 +16,21 @@ SCORED_PATH = ROOT / "reports" / "scored_transactions.csv"
 RAW_PATH = ROOT / "data" / "transactions.csv"
 
 st.set_page_config(page_title="Transaction Risk Monitor", page_icon="🔎", layout="wide")
+
+
+def ensure_demo_data() -> None:
+    """Create the synthetic dataset and scored SQLite database on first cloud launch."""
+    if DB_PATH.exists() or SCORED_PATH.exists() or RAW_PATH.exists():
+        return
+
+    commands = [
+        [sys.executable, str(ROOT / "src" / "generate_data.py")],
+        [sys.executable, str(ROOT / "src" / "train_model.py")],
+        [sys.executable, str(ROOT / "src" / "score_transactions.py")],
+        [sys.executable, str(ROOT / "src" / "load_to_sqlite.py")],
+    ]
+    for command in commands:
+        subprocess.run(command, cwd=ROOT, check=True)
 
 
 @st.cache_data
@@ -43,18 +60,18 @@ st.caption("Educational dashboard using synthetic transaction data. Risk scores 
 
 with st.sidebar:
     st.header("Filters")
-    st.write("Generate and score the dataset first:")
-    st.code(
-        "python src/generate_data.py\n"
-        "python src/train_model.py\n"
-        "python src/score_transactions.py\n"
-        "python src/load_to_sqlite.py",
-        language="bash",
-    )
+
+try:
+    if not DB_PATH.exists() and not SCORED_PATH.exists() and not RAW_PATH.exists():
+        with st.spinner("Creating the synthetic demo dataset and training the baseline model..."):
+            ensure_demo_data()
+except subprocess.CalledProcessError as error:
+    st.error(f"Could not prepare demo data. A setup command failed: {error}")
+    st.stop()
 
 df = load_data()
 if df.empty:
-    st.warning("No transaction data found. Run the four commands in the sidebar from the project root, then refresh this page.")
+    st.error("No transaction data is available. Check the app logs for setup details.")
     st.stop()
 
 required = {"transaction_id", "amount"}
