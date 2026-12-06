@@ -1,4 +1,4 @@
-"""Load generated or scored CSV transactions into a local SQLite database."""
+"""Load raw or scored transaction CSV data into SQLite."""
 import sqlite3
 from pathlib import Path
 
@@ -14,16 +14,17 @@ COLUMNS = [
     "transaction_id", "amount", "hour", "merchant_category",
     "country_mismatch", "failed_attempts", "account_age_days",
     "txn_velocity_1h", "is_new_device", "is_fraud",
+    "risk_score", "risk_band",
 ]
 
 
 def main() -> None:
     source = SCORED_CSV if SCORED_CSV.exists() else RAW_CSV
     if not source.exists():
-        raise SystemExit("No CSV found. Run data generation first.")
+        raise SystemExit("No CSV found. Run: python src/generate_data.py")
 
     df = pd.read_csv(source)
-    missing = set(COLUMNS) - set(df.columns)
+    missing = set(COLUMNS[:10]) - set(df.columns)
     if missing:
         raise ValueError(f"CSV is missing columns: {sorted(missing)}")
 
@@ -31,28 +32,20 @@ def main() -> None:
         if optional not in df.columns:
             df[optional] = None
 
+    df = df[COLUMNS].where(pd.notna(df[COLUMNS]), None)
+    records = [tuple(row) for row in df.itertuples(index=False, name=None)]
+
     DATABASE.parent.mkdir(exist_ok=True)
     with sqlite3.connect(DATABASE) as connection:
         connection.executescript(SCHEMA.read_text())
-        df[COLUMNS + ["risk_score", "risk_band"]].to_sql(
-            "transactions", connection, if_exists="replace", index=False
-        )
-        # Recreate the table constraints and indexes after the DataFrame import.
-        # pandas replace creates a simple table, so rebuild with the declared schema.
-        connection.execute("ALTER TABLE transactions RENAME TO transactions_import")
-        connection.executescript(SCHEMA.read_text())
-        connection.execute(
-            """INSERT INTO transactions (
+        connection.executemany(
+            """INSERT OR REPLACE INTO transactions (
                 transaction_id, amount, hour, merchant_category,
                 country_mismatch, failed_attempts, account_age_days,
                 txn_velocity_1h, is_new_device, is_fraud, risk_score, risk_band
-            )
-            SELECT transaction_id, amount, hour, merchant_category,
-                   country_mismatch, failed_attempts, account_age_days,
-                   txn_velocity_1h, is_new_device, is_fraud, risk_score, risk_band
-            FROM transactions_import"""
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            records,
         )
-        connection.execute("DROP TABLE transactions_import")
         count = connection.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]
 
     print(f"Loaded {count:,} transactions into {DATABASE}")
