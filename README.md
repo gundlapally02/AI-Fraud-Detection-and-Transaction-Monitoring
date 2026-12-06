@@ -1,30 +1,31 @@
 # AI Fraud Detection and Transaction Monitoring
 
-An educational financial-risk analytics project that demonstrates how transaction data can be generated, validated, analysed with SQL, scored with a machine-learning baseline, and prioritised for human review.
+An educational financial-risk analytics project that demonstrates how transaction data can be generated, validated, analysed with SQL, scored with a machine-learning baseline, and prioritised for human review through a Streamlit dashboard.
 
-> **Project status:** Initial end-to-end learning implementation. It uses synthetic data only. Run the steps below on your machine to generate the dataset, train the model, create scores, and load the records into SQLite. Reported evaluation values are generated locally and are not pre-claimed here.
+> **Project status:** Learning implementation using synthetic data only. The local workflow and automated data-generation tests have been run. Dashboard setup instructions are below; run it locally to verify the interactive interface.
 
 ## What it demonstrates
 
-- Transaction data generation and basic input validation
+- Reproducible synthetic transaction generation and validation
 - SQL schema design, indexes, aggregation, and review-queue queries
 - A scikit-learn Random Forest baseline with a train/test split
 - ROC-AUC, average precision, confusion matrix, and classification report
 - Transaction risk scores, risk bands, and readable review indicators
-- SQLite loading for simple transaction monitoring analysis
+- SQLite loading for transaction monitoring analysis
+- Streamlit dashboard with filters, summary metrics, charts, transaction inspection, and CSV export
 
 ## Technology
 
-Python, pandas, NumPy, scikit-learn, joblib, SQLite, and SQL.
+Python, pandas, NumPy, scikit-learn, joblib, SQLite, SQL, and Streamlit.
 
 ## Repository structure
 
 ```text
 .
-├── data/
-│   └── README.md
-├── reports/                 # generated outputs; ignored by Git
-├── models/                  # generated model; ignored by Git
+├── app.py                    # Streamlit dashboard
+├── data/                     # generated synthetic CSV (ignored by Git)
+├── models/                   # trained model (ignored by Git)
+├── reports/                  # metrics, scored CSV, SQLite DB (ignored by Git)
 ├── sql/
 │   ├── schema.sql
 │   └── risk_monitoring_queries.sql
@@ -34,40 +35,29 @@ Python, pandas, NumPy, scikit-learn, joblib, SQLite, and SQL.
 │   ├── score_transactions.py
 │   └── load_to_sqlite.py
 ├── tests/
-│   └── test_generate_data.py
 ├── .gitignore
 └── requirements.txt
 ```
 
 ## Setup (macOS / Linux)
 
-Open Terminal and run:
-
 ```bash
 git clone https://github.com/gundlapally02/AI-Fraud-Detection-and-Transaction-Monitoring.git
 cd AI-Fraud-Detection-and-Transaction-Monitoring
-
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-## Run the complete workflow
+## Run the data and model workflow
 
-Run these commands from the repository root, in this order:
+Run these commands from the repository root, in order:
 
 ```bash
-# 1. Create 12,000 reproducible synthetic transactions
 python src/generate_data.py
-
-# 2. Train the baseline model and save evaluation metrics
 python src/train_model.py
-
-# 3. Score transactions and add review indicators
 python src/score_transactions.py
-
-# 4. Load scored transactions into a local SQLite database
 python src/load_to_sqlite.py
 ```
 
@@ -78,7 +68,23 @@ Generated outputs:
 - `reports/scored_transactions.csv` — model scores and review indicators
 - `reports/transactions.db` — SQLite database
 
-These generated files are excluded from Git to keep the repository lightweight.
+## Launch the Streamlit dashboard
+
+After completing the workflow above:
+
+```bash
+streamlit run app.py
+```
+
+Streamlit will print a local URL (normally `http://localhost:8501`). Open it in your browser. The dashboard supports:
+- Filtering by risk band, merchant category, and transaction amount
+- Viewing transaction counts and average transaction amount
+- Comparing risk-band counts and transaction values by category
+- Reviewing medium/high-risk transactions
+- Inspecting an individual transaction and its review indicators
+- Downloading the filtered transactions as CSV
+
+The dashboard reads from `reports/transactions.db` first, then falls back to the scored CSV or raw CSV if available. If you change or regenerate the underlying data while the dashboard is open, use Streamlit's rerun/refresh control to reload it.
 
 ## Run tests
 
@@ -88,16 +94,11 @@ python -m unittest discover -s tests -v
 
 ## SQL practice
 
-Open `reports/transactions.db` with a SQLite client, or use Python's built-in `sqlite3` module. The example queries in `sql/risk_monitoring_queries.sql` cover:
-1. Transaction volume and value by merchant category
-2. High-risk transactions for manual review
-3. Failed-attempt and country-mismatch indicators
-4. Risk-band distribution
-5. Synthetic positive-label rate by category
+Open `reports/transactions.db` with a SQLite client, or use Python's built-in `sqlite3` module. The example queries in `sql/risk_monitoring_queries.sql` cover transaction volume and value by merchant category, high-risk review queues, failed attempts, country mismatch, risk-band distribution, and synthetic positive-label rates.
 
-## How the risk score should be interpreted
+## Interpreting risk scores
 
-The model outputs a probability-like score between 0 and 1. The script groups scores into illustrative low, medium, and high bands using fixed thresholds. The review indicators are simple, visible rules (for example, multiple failed attempts or a new device) that help a reviewer understand why a record may deserve attention.
+The model outputs a probability-like score between 0 and 1. The scoring script groups scores into illustrative low, medium, and high bands using fixed thresholds. Review indicators are simple visible rules that help explain why a record may deserve attention.
 
 A high score is **not proof of fraud**. It is only a prioritisation signal for human investigation.
 
